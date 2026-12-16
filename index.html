@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Цветовой вихрь</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #0a0a16;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; user-select: none;
+  }
+  #game { display: block; width: 100%; height: 100%; -webkit-user-drag: none; }
+  input, button { -webkit-user-select: none; -moz-user-select: none; user-select: none; }
+
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-start;
+    text-align: center; color: #fff;
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 12px) calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 12px);
+    background: radial-gradient(circle at 50% 30%, #1a1a3a 0%, #08060f 100%);
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  /* безопасное центрирование: контент никогда не обрезается сверху/снизу, при нехватке места — прокрутка */
+  .overlay > :first-child { margin-top: auto; }
+  .overlay > :last-child { margin-bottom: auto; }
+
+  /* Альбомная ориентация на телефонах (малая высота) — компактное меню */
+  @media (orientation: landscape) and (max-height: 520px) {
+    .title { font-size: clamp(22px, 8vh, 36px); margin-bottom: 2px; }
+    .title br { display: none; }
+    .subtitle { font-size: 12px; max-width: min(560px, 90vw); margin-bottom: 8px; line-height: 1.35; }
+    .btn { padding: 8px 32px; font-size: 17px; }
+    .coinLine { margin-bottom: 2px; font-size: 14px; }
+    .best-line { margin-bottom: 6px; font-size: 13px; }
+    .iconRow { margin-top: 8px !important; gap: 12px; }
+    .iconBtn { width: 38px; height: 38px; font-size: 17px; }
+    .score-big { font-size: 36px; margin: 0; }
+    .panel { max-height: 94vh; padding: 12px; }
+  }
+
+  .title {
+    font-size: clamp(32px, 9vw, 56px);
+    font-weight: 800;
+    margin: 0 0 8px;
+    background: linear-gradient(90deg, #ff2e63, #ffd23f, #39ff14, #00e5ff);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    letter-spacing: 1px;
+  }
+  .subtitle { font-size: clamp(13px, 3.6vw, 16px); opacity: .75; margin-bottom: 22px; max-width: 320px; line-height: 1.5; }
+
+  .btn {
+    padding: 14px 42px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0a0a16;
+    background: linear-gradient(90deg, #00e5ff, #39ff14);
+    border: none;
+    border-radius: 40px;
+    cursor: pointer;
+    box-shadow: 0 6px 0 rgba(0,0,0,.35), 0 10px 24px rgba(0,229,255,.35);
+    transition: transform .08s;
+  }
+  .btn:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+  .btn:disabled { opacity: .4; cursor: default; }
+
+  .btn-small {
+    padding: 9px 18px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #0a0a16;
+    background: linear-gradient(90deg, #ffd23f, #ff2e63);
+    border: none;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 4px 0 rgba(0,0,0,.35);
+  }
+  .btn-small:active { transform: translateY(3px); box-shadow: none; }
+  .btn-small:disabled { opacity: .35; cursor: default; }
+
+  .score-big { font-size: clamp(48px, 14vw, 80px); font-weight: 800; color: #ffd23f; margin: 4px 0; text-shadow: 0 0 24px rgba(255,210,63,.6); }
+  .best-line { opacity: .7; margin-bottom: 18px; font-size: 15px; }
+
+  .iconRow { display: flex; gap: 14px; margin-top: 18px; }
+  .iconBtn {
+    width: 46px; height: 46px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.35);
+    background: rgba(255,255,255,.06);
+    color: #fff; font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .iconBtn:active { transform: scale(.9); }
+
+  .coinLine {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 16px; font-weight: 700; color: #ffd23f;
+    margin-bottom: 8px;
+  }
+  .coinDot {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff8cf, #ffd23f 55%, #b8860b);
+    box-shadow: 0 0 6px rgba(255,210,63,.8);
+    display: inline-block;
+  }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    display: flex; flex-direction: column; align-items: center;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 18px);
+    pointer-events: none;
+    z-index: 5;
+  }
+  #scoreLabel {
+    font-size: 34px; font-weight: 800; color: #fff;
+    text-shadow: 0 0 14px rgba(255,255,255,.5);
+  }
+  #comboLabel {
+    font-size: 15px; font-weight: 700; color: #ffd23f;
+    text-shadow: 0 0 10px rgba(255,210,63,.7);
+    height: 20px; margin-top: 2px;
+    opacity: 0; transition: opacity .15s;
+  }
+  #comboLabel.show { opacity: 1; }
+  #exitBtn {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 14px); left: 14px;
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3);
+    color: #fff; font-size: 16px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; z-index: 6;
+  }
+  #exitBtn:active { transform: scale(.9); }
+  #coinHud {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 58px); left: 14px;
+    display: flex; align-items: center; gap: 5px;
+    font-size: 14px; font-weight: 700; color: #ffd23f;
+    z-index: 5;
+  }
+  #shieldRow {
+    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 16px); right: 14px;
+    display: flex; gap: 6px; z-index: 5;
+  }
+  .shieldIcon {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff, #00e5ff 60%, #0077a3);
+    box-shadow: 0 0 8px rgba(0,229,255,.8);
+  }
+
+  #controls {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    display: flex; justify-content: center; gap: clamp(8px, 4vw, 16px);
+    padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 20px);
+    box-sizing: border-box;
+    z-index: 5;
+  }
+  .colorBtn {
+    width: clamp(44px, 15vw, 60px); height: clamp(44px, 15vw, 60px); border-radius: 50%;
+    flex-shrink: 0;
+    border: 3px solid rgba(255,255,255,.55);
+    box-shadow: 0 4px 14px rgba(0,0,0,.4);
+    transition: transform .08s, border-color .12s;
+  }
+  .colorBtn:active { transform: scale(.88); }
+  .colorBtn.active { border-color: #fff; transform: scale(1.12); }
+
+  /* Shop */
+  .panel {
+    width: min(420px, 92vw); max-height: 82vh;
+    background: rgba(18,16,36,.96);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 20px;
+    padding: 18px 16px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  }
+  .panelHeader { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .panelTitle { font-size: 20px; font-weight: 800; }
+  .closeX {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: none; background: rgba(255,255,255,.12); color: #fff;
+    font-size: 16px; cursor: pointer;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabBtn {
+    flex: 1; padding: 8px 4px; border-radius: 10px; border: none;
+    background: rgba(255,255,255,.08); color: #fff; font-size: 12px; font-weight: 700;
+    cursor: pointer;
+  }
+  .tabBtn.active { background: linear-gradient(90deg, #00e5ff, #39ff14); color: #0a0a16; }
+  .itemList { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+  .item {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,.05); border-radius: 14px; padding: 10px 12px;
+  }
+  .swatch { width: 42px; height: 42px; border-radius: 10px; flex-shrink: 0; border: 2px solid rgba(255,255,255,.25); }
+  .itemInfo { flex: 1; min-width: 0; text-align: left; }
+  .itemName { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .itemPrice { font-size: 12px; opacity: .7; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .settingRow { text-align: left; margin: 14px 0; }
+  .settingLabel { font-size: 13px; font-weight: 700; margin-bottom: 6px; opacity: .85; }
+  input[type="range"] { width: 100%; }
+
+  .lbRow {
+    display: flex; align-items: center; gap: 12px;
+    background: rgba(255,255,255,.05); border-radius: 14px; padding: 10px 14px;
+  }
+  .lbRow.me { background: rgba(57,255,20,.12); border: 1px solid rgba(57,255,20,.5); }
+  .lbRank { width: 30px; font-size: 15px; font-weight: 800; color: #ffd23f; flex-shrink: 0; text-align: center; }
+  .lbName { flex: 1; text-align: left; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lbScore { font-size: 15px; font-weight: 800; color: #00e5ff; }
+  .lbEmpty { opacity: .6; font-size: 13px; padding: 20px 0; }
+  .lbStatus { font-size: 12px; opacity: .65; margin-bottom: 10px; text-align: left; }
+
+  #ysdkNote { position:fixed; bottom:4px; right:8px; font-size:10px; color:rgba(255,255,255,.25); z-index:5; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<button id="exitBtn" class="hidden" title="Выйти в меню" data-i18n-title="exitBtnTitle">✕</button>
+<div id="hud"><div id="scoreLabel">0</div><div id="comboLabel">Комбо ×2</div></div>
+<div id="coinHud"><span class="coinDot"></span><span id="coinHudValue">0</span></div>
+<div id="shieldRow"></div>
+
+<div id="controls">
+  <button class="colorBtn" data-i="0" style="background:#ff2e63"></button>
+  <button class="colorBtn" data-i="1" style="background:#ffd23f"></button>
+  <button class="colorBtn" data-i="2" style="background:#39ff14"></button>
+  <button class="colorBtn" data-i="3" style="background:#00e5ff"></button>
+</div>
+
+<div id="startScreen" class="overlay hidden">
+  <div class="title" data-i18n-html="gameTitle">Цветовой<br>вихрь</div>
+  <div class="subtitle" data-i18n-html="subtitle">Мяч падает сквозь вращающиеся кольца.<br>Выбери цвет, совпадающий с сектором наверху — иначе разобьёшься!<br>Управление: кнопки цвета, клавиши 1–4, стрелки или WASD.</div>
+  <div class="coinLine"><span class="coinDot"></span><span id="startCoins">0</span></div>
+  <button class="btn" id="playBtn" data-i18n="playBtn">Играть</button>
+  <div class="best-line" id="startBest"></div>
+  <div class="iconRow">
+    <button class="iconBtn" id="leaderboardIconBtn" title="Таблица лидеров" data-i18n-title="leaderboardTitle">🏆</button>
+    <button class="iconBtn" id="shopIconBtn" title="Магазин" data-i18n-title="shopTitle">🛍️</button>
+    <button class="iconBtn" id="settingsIconBtn" title="Настройки" data-i18n-title="settingsTitle">⚙️</button>
+  </div>
+</div>
+
+<div id="overScreen" class="overlay hidden">
+  <div class="subtitle" style="margin-bottom:0;" data-i18n="gameOverTitle">Игра окончена</div>
+  <div class="score-big" id="finalScore">0</div>
+  <div class="coinLine" id="overCoinsLine"><span class="coinDot"></span><span id="overCoinsGained">+0</span></div>
+  <div class="best-line" id="overBest"></div>
+  <div class="best-line" id="overRankLine" style="color:#39ff14; font-weight:700;"></div>
+  <button class="btn" id="retryBtn" data-i18n="retryBtn">Ещё раз</button>
+  <div class="iconRow" style="margin-top:14px;">
+    <button class="iconBtn" id="overLeaderboardBtn" title="Таблица лидеров" data-i18n-title="leaderboardTitle">🏆</button>
+    <button class="iconBtn" id="overMenuBtn" title="В меню" data-i18n-title="menuBtnTitle">🏠</button>
+    <button class="iconBtn" id="overShopBtn" title="Магазин" data-i18n-title="shopTitle">🛍️</button>
+    <button class="iconBtn" id="overSettingsBtn" title="Настройки" data-i18n-title="settingsTitle">⚙️</button>
+  </div>
+</div>
+
+<div id="leaderboardScreen" class="overlay hidden">
+  <div class="panel">
+    <div class="panelHeader">
+      <div class="panelTitle" data-i18n="leaderboardTitle">Таблица лидеров</div>
+      <button class="closeX" id="leaderboardCloseBtn">✕</button>
+    </div>
+    <div class="lbStatus" id="lbStatus"></div>
+    <button class="btn-small hidden" id="lbAuthBtn" style="margin-bottom:10px;" data-i18n="authBtn">Войти, чтобы попасть в рейтинг</button>
+    <div class="itemList" id="leaderboardList"></div>
+  </div>
+</div>
+
+<div id="shopScreen" class="overlay hidden">
+  <div class="panel">
+    <div class="panelHeader">
+      <div class="panelTitle" data-i18n="shopTitle">Магазин</div>
+      <button class="closeX" id="shopCloseBtn">✕</button>
+    </div>
+    <div class="coinLine" style="margin-bottom:12px;"><span class="coinDot"></span><span id="shopCoins">0</span></div>
+    <div class="tabs">
+      <button class="tabBtn active" data-tab="backgrounds" data-i18n="tabBackgrounds">Фоны</button>
+      <button class="tabBtn" data-tab="skins" data-i18n="tabSkins">Мяч</button>
+      <button class="tabBtn" data-tab="upgrades" data-i18n="tabUpgrades">Улучшения</button>
+    </div>
+    <div class="itemList" id="shopList"></div>
+  </div>
+</div>
+
+<div id="settingsScreen" class="overlay hidden">
+  <div class="panel">
+    <div class="panelHeader">
+      <div class="panelTitle" data-i18n="settingsTitle">Настройки</div>
+      <button class="closeX" id="settingsCloseBtn">✕</button>
+    </div>
+    <div class="settingRow">
+      <div class="settingLabel" data-i18n="musicVolumeLabel">Громкость музыки</div>
+      <input type="range" id="musicSlider" min="0" max="100" value="60">
+    </div>
+    <div class="settingRow">
+      <div class="settingLabel" data-i18n="sfxVolumeLabel">Громкость звуков</div>
+      <input type="range" id="sfxSlider" min="0" max="100" value="100">
+    </div>
+  </div>
+</div>
+
+<div id="ysdkNote"></div>
+
+<!-- Yandex Games SDK -->
+<!-- Relative path is REQUIRED when uploading the zip via the Yandex Console. -->
+<script src="/sdk.js"></script>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- Localization ---------------- */
+  var TRANSLATIONS = {
+    ru: {
+      pageTitle: "Цветовой вихрь",
+      exitBtnTitle: "Выйти в меню",
+      gameTitle: "Цветовой<br>вихрь",
+      subtitle: "Мяч падает сквозь вращающиеся кольца.<br>Выбери цвет, совпадающий с сектором наверху — иначе разобьёшься!<br>Управление: кнопки цвета, клавиши 1–4, стрелки или WASD.",
+      playBtn: "Играть",
+      leaderboardTitle: "Таблица лидеров",
+      shopTitle: "Магазин",
+      settingsTitle: "Настройки",
+      gameOverTitle: "Игра окончена",
+      retryBtn: "Ещё раз",
+      menuBtnTitle: "В меню",
+      authBtn: "Войти, чтобы попасть в рейтинг",
+      tabBackgrounds: "Фоны",
+      tabSkins: "Мяч",
+      tabUpgrades: "Улучшения",
+      musicVolumeLabel: "Громкость музыки",
+      sfxVolumeLabel: "Громкость звуков",
+      bestPrefix: "Рекорд: {n}",
+      comboPrefix: "Комбо ×{n}",
+      globalBestRank: "Лучший результат: {score} — место #{rank} в общем рейтинге",
+      localBestRank: "Личный рекорд на этом устройстве: место #{n}",
+      lbEmpty: "Пока нет результатов — сыграй первым!",
+      lbLoading: "Загружаю общий рейтинг…",
+      lbGlobal: "Общий рейтинг всех игроков Яндекс Игр",
+      lbGlobalUnavailable: "Общий рейтинг недоступен — локальные результаты на этом устройстве",
+      lbLocalOnly: "Локальные результаты на этом устройстве. Общий рейтинг заработает после публикации игры в Яндекс Играх",
+      playerFallback: "Игрок",
+      youLabel: "Ты",
+      free: "Бесплатно",
+      coinsSuffix: " монет",
+      bought: "Куплено",
+      buy: "Купить",
+      selected: "Выбрано",
+      select: "Выбрать",
+      bg_night: "Неоновая ночь",
+      bg_sunset: "Закатный огонь",
+      bg_ocean: "Глубокий океан",
+      bg_nebula: "Пурпурная туманность",
+      bg_forest: "Изумрудный лес",
+      bg_candy: "Сладкая вата",
+      skin_classic: "Стандарт",
+      skin_sparkle: "Искры",
+      skin_rainbow: "Радуга",
+      upgrade_shield3: "Доп. слот щита (3 вместо 2)"
+    },
+    en: {
+      pageTitle: "Color Vortex",
+      exitBtnTitle: "Exit to menu",
+      gameTitle: "Color<br>Vortex",
+      subtitle: "The ball falls through spinning rings.<br>Pick the color that matches the sector on top — or you'll crash!<br>Controls: color buttons, keys 1–4, arrows or WASD.",
+      playBtn: "Play",
+      leaderboardTitle: "Leaderboard",
+      shopTitle: "Shop",
+      settingsTitle: "Settings",
+      gameOverTitle: "Game Over",
+      retryBtn: "Retry",
+      menuBtnTitle: "Menu",
+      authBtn: "Sign in to join the leaderboard",
+      tabBackgrounds: "Backgrounds",
+      tabSkins: "Ball",
+      tabUpgrades: "Upgrades",
+      musicVolumeLabel: "Music volume",
+      sfxVolumeLabel: "Sound volume",
+      bestPrefix: "Best: {n}",
+      comboPrefix: "Combo ×{n}",
+      globalBestRank: "Best score: {score} — rank #{rank} in the global leaderboard",
+      localBestRank: "Personal best on this device: rank #{n}",
+      lbEmpty: "No scores yet — be the first to play!",
+      lbLoading: "Loading global leaderboard…",
+      lbGlobal: "Global leaderboard of all Yandex Games players",
+      lbGlobalUnavailable: "Global leaderboard unavailable — showing local results on this device",
+      lbLocalOnly: "Local results on this device. The global leaderboard will work once the game is published on Yandex Games",
+      playerFallback: "Player",
+      youLabel: "You",
+      free: "Free",
+      coinsSuffix: " coins",
+      bought: "Owned",
+      buy: "Buy",
+      selected: "Selected",
+      select: "Select",
+      bg_night: "Neon Night",
+      bg_sunset: "Sunset Fire",
+      bg_ocean: "Deep Ocean",
+      bg_nebula: "Purple Nebula",
+      bg_forest: "Emerald Forest",
+      bg_candy: "Cotton Candy",
+      skin_classic: "Classic",
+      skin_sparkle: "Sparkles",
+      skin_rainbow: "Rainbow",
+      upgrade_shield3: "Extra shield slot (3 instead of 2)"
+    }
+  };
+  var currentLang = "ru";
+
+  function t(key){
+    var dict = TRANSLATIONS[currentLang] || TRANSLATIONS.ru;
+    return (dict && dict[key] !== undefined) ? dict[key] : (TRANSLATIONS.ru[key] !== undefined ? TRANSLATIONS.ru[key] : key);
+  }
+  function tf(key, params){
+    var s = t(key);
+    for (var k in params) {
+      if (Object.prototype.hasOwnProperty.call(params, k)) s = s.split("{" + k + "}").join(params[k]);
+    }
+    return s;
+  }
+
+  // Per Yandex's recommendation: ru/be/kk/uk/uz fall back to Russian, everything else to English.
+  function resolveSupportedLang(rawLang){
+    if (!rawLang) return "ru";
+    var l = String(rawLang).toLowerCase();
+    if (l === "ru" || l === "be" || l === "kk" || l === "uk" || l === "uz") return "ru";
+    if (TRANSLATIONS[l]) return l;
+    return "en";
+  }
+
+  function applyTranslations(){
+    document.title = t("pageTitle");
+    document.documentElement.lang = currentLang;
+    var nodes = document.querySelectorAll("[data-i18n]");
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute("data-i18n"));
+    nodes = document.querySelectorAll("[data-i18n-html]");
+    for (var i = 0; i < nodes.length; i++) nodes[i].innerHTML = t(nodes[i].getAttribute("data-i18n-html"));
+    nodes = document.querySelectorAll("[data-i18n-title]");
+    for (var i = 0; i < nodes.length; i++) nodes[i].title = t(nodes[i].getAttribute("data-i18n-title"));
+    nodes = document.querySelectorAll("[data-i18n-placeholder]");
+    for (var i = 0; i < nodes.length; i++) nodes[i].placeholder = t(nodes[i].getAttribute("data-i18n-placeholder"));
+  }
+
+  function setLanguageFromSdk(rawLang){
+    var resolved = resolveSupportedLang(rawLang);
+    currentLang = resolved;
+    applyTranslations();
+    try { document.getElementById("startBest").textContent = tf("bestPrefix", { n: getBest() }); } catch(e){}
+    try { updateComboLabel(); } catch(e){}
+    try { if (!shopScreen.classList.contains("hidden")) renderShop(); } catch(e){}
+    try { if (!leaderboardScreen.classList.contains("hidden")) renderLeaderboard(); } catch(e){}
+  }
+
+  /* ---------------- Yandex SDK (optional, safe if unavailable) ---------------- */
+  var ysdk = null;
+  var ysdkLb = null;
+  var ysdkPlayer = null;
+  var ysdkAuthorized = false;
+  var ysdkReadyCalled = false;
+  var ysdkInitStarted = false;
+  var LEADERBOARD_ID = "topScores"; // must match the technical name created in the Yandex dev console
+
+  var booted = false;
+  function callGameReady(){
+    if (ysdkReadyCalled || !ysdk) return;
+    try { ysdk.features && ysdk.features.LoadingAPI && ysdk.features.LoadingAPI.ready(); ysdkReadyCalled = true; } catch(e){}
+  }
+  // Показываем интерфейс только когда язык уже определён, и сразу же сообщаем GameReady:
+  // игра становится доступна для взаимодействия ровно в этот момент.
+  function bootGame(){
+    if (booted) return;
+    booted = true;
+    if (!ysdk) {
+      // SDK недоступен (локальный запуск) — язык по языку браузера
+      var nl = (navigator.language || navigator.userLanguage || "ru").slice(0, 2);
+      setLanguageFromSdk(nl);
+    }
+    applyTranslations();
+    try { document.getElementById("startBest").textContent = tf("bestPrefix", { n: getBest() }); } catch(e){}
+    document.getElementById("startScreen").classList.remove("hidden");
+    callGameReady();
+  }
+
+  function tryInitYandexSDK(){
+    if (ysdkInitStarted) return true;
+    if (typeof YaGames === "undefined") return false;
+    ysdkInitStarted = true;
+    try {
+      YaGames.init().then(function(sdk){
+        ysdk = sdk;
+        try { ysdkLb = ysdk.leaderboards || null; } catch(e){ ysdkLb = null; }
+        try { setLanguageFromSdk(ysdk.environment && ysdk.environment.i18n && ysdk.environment.i18n.lang); } catch(e){}
+        bootGame();
+        refreshYsdkPlayer();
+      }).catch(function(){ bootGame(); });
+    } catch(e){ bootGame(); }
+    return true;
+  }
+  function initYandexSDK(){
+    if (tryInitYandexSDK()) {
+      // страховка: если init завис — всё равно показываем игру
+      setTimeout(bootGame, 4000);
+      return;
+    }
+    var attempts = 0;
+    var poll = setInterval(function(){
+      attempts++;
+      if (tryInitYandexSDK()) { clearInterval(poll); setTimeout(bootGame, 4000); }
+      else if (attempts > 20) { clearInterval(poll); bootGame(); }
+    }, 100);
+  }
+  function refreshYsdkPlayer(){
+    try {
+      if (!ysdk || !ysdk.getPlayer) return;
+      ysdk.getPlayer({ scopes: false }).then(function(player){
+        ysdkPlayer = player;
+        try { ysdkAuthorized = typeof player.getMode !== "function" || player.getMode() !== "lite"; }
+        catch(e){ ysdkAuthorized = false; }
+        cloudLoadLeaderboard();
+      }).catch(function(){});
+    } catch(e){}
+  }
+  initYandexSDK();
+
+  function ysdkGameplayStart(){
+    if (!ysdk) return;
+    try { ysdk.features && ysdk.features.GameplayAPI && ysdk.features.GameplayAPI.start(); } catch(e){}
+  }
+  function ysdkGameplayStop(){
+    if (!ysdk) return;
+    try { ysdk.features && ysdk.features.GameplayAPI && ysdk.features.GameplayAPI.stop(); } catch(e){}
+  }
+  var gamesSinceAd = 0;
+  var adActive = false; // true с момента вызова показа (включая предупреждение о рекламе) до закрытия
+  function setAdActive(on){
+    adActive = on;
+    if (!actx) return;
+    try {
+      if (on) actx.suspend();
+      else if (!document.hidden) actx.resume();
+    } catch(e){}
+  }
+  // done вызывается только ПОСЛЕ закрытия рекламы (или сразу, если реклама не показывается)
+  function showInterstitial(done){
+    var finished = false;
+    function finish(){
+      if (finished) return;
+      finished = true;
+      setAdActive(false);
+      updateMusicVolume();
+      if (done) done();
+    }
+    if (!ysdk || !ysdk.adv) { finish(); return; }
+    gamesSinceAd++;
+    if (gamesSinceAd < 3) { finish(); return; }
+    gamesSinceAd = 0;
+    setAdActive(true); // сразу ставим игру и звук на паузу
+    try {
+      ysdk.adv.showFullscreenAdv({
+        callbacks: {
+          onOpen: function(){ setAdActive(true); },
+          onClose: function(){ finish(); },
+          onError: function(){ finish(); }
+        }
+      });
+    } catch(e){ finish(); }
+  }
+  function saveBestScore(score){
+    try {
+      if (ysdk && ysdk.getPlayer) {
+        ysdk.getPlayer().then(function(player){
+          try { player.setData({ best: score }, true); } catch(e){}
+        }).catch(function(){});
+      }
+    } catch(e){}
+  }
+
+  function submitGlobalScore(score){
+    if (!ysdkLb || !ysdkAuthorized) return Promise.resolve(null);
+    try { return ysdkLb.setScore(LEADERBOARD_ID, score) || Promise.resolve(null); }
+    catch(e){ return Promise.resolve(null); }
+  }
+
+  function getPlayerGlobalRank(){
+    return new Promise(function(resolve){
+      if (!ysdkLb || !ysdkAuthorized) { resolve(null); return; }
+      try {
+        ysdkLb.getPlayerEntry(LEADERBOARD_ID).then(function(entry){
+          if (entry && typeof entry.rank === "number") {
+            resolve({ rank: entry.rank, score: entry.score });
+          } else {
+            resolve(null);
+          }
+        }).catch(function(){ resolve(null); });
+      } catch(e){ resolve(null); }
+    });
+  }
+
+  // Checks the score actually stored on Yandex's server (not local storage, which can
+  // reset inside the sandboxed iframe) before deciding whether to overwrite it.
+  function submitGlobalScoreIfBest(score){
+    return getPlayerGlobalRank().then(function(existing){
+      var serverBest = existing ? existing.score : -Infinity;
+      if (score > serverBest) {
+        return submitGlobalScore(score).then(function(){ return getPlayerGlobalRank(); });
+      }
+      return existing;
+    });
+  }
+
+  function fetchGlobalEntries(){
+    return new Promise(function(resolve, reject){
+      if (!ysdkLb) { reject(new Error("no leaderboard feature")); return; }
+      var myId = null;
+      try { myId = (ysdkPlayer && typeof ysdkPlayer.getUniqueID === "function") ? ysdkPlayer.getUniqueID() : null; } catch(err){}
+      try {
+        ysdkLb.getEntries(LEADERBOARD_ID, { quantityTop: 100, includeUser: ysdkAuthorized, quantityAround: 0 })
+          .then(function(res){
+            var entries = (res && res.entries) || [];
+            resolve(entries.map(function(e, idx){
+              var uid = "e" + idx;
+              try { uid = (e.player && e.player.uniqueID) || uid; } catch(err){}
+              var isMe = !!(myId && uid === myId);
+              var pname = t("playerFallback");
+              try { pname = (e.player && e.player.publicName) ? e.player.publicName : t("playerFallback"); } catch(err){}
+              if (isMe) pname = t("youLabel");
+              var rank = (typeof e.rank === "number") ? e.rank : (idx + 1);
+              return { id: uid, score: e.score, rank: rank, name: pname, isMe: isMe };
+            }));
+          })
+          .catch(reject);
+      } catch(e){ reject(e); }
+    });
+  }
+
+  function requestYsdkAuth(){
+    if (!ysdk || !ysdk.auth || !ysdk.auth.openAuthDialog) return;
+    try {
+      ysdk.auth.openAuthDialog().then(function(){
+        refreshYsdkPlayer();
+        setTimeout(function(){ renderLeaderboard(); }, 400);
+      }).catch(function(){});
+    } catch(e){}
+  }
+
+  /* ---------------- Persistent storage ---------------- */
+  var BEST_KEY = "colorVortexBest";
+  var COINS_KEY = "colorVortexCoins";
+  var OWNED_KEY = "colorVortexOwned";
+  var EQUIPPED_KEY = "colorVortexEquipped";
+  var SETTINGS_KEY = "colorVortexSettings";
+  var LEADERBOARD_KEY = "colorVortexLeaderboard";
+  var MAX_LEADERBOARD_ENTRIES = 100;
+
+  function getBest(){ return parseInt(localStorage.getItem(BEST_KEY) || "0", 10); }
+  function setBest(v){ localStorage.setItem(BEST_KEY, String(v)); }
+
+  function getCoins(){ return parseInt(localStorage.getItem(COINS_KEY) || "0", 10); }
+  function setCoins(v){ localStorage.setItem(COINS_KEY, String(v)); }
+  var coins = getCoins();
+
+  function loadJSON(key, fallback){
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      return JSON.parse(raw);
+    } catch(e){ return fallback; }
+  }
+  function saveJSON(key, obj){
+    try { localStorage.setItem(key, JSON.stringify(obj)); } catch(e){}
+  }
+
+  var owned = loadJSON(OWNED_KEY, { backgrounds: ["night"], skins: ["classic"], upgrades: [] });
+  var equipped = loadJSON(EQUIPPED_KEY, { background: "night", skin: "classic" });
+  var settings = loadJSON(SETTINGS_KEY, { music: 0.6, sfx: 1.0 });
+  var lastEntryId = null;
+
+  function persistShop(){ saveJSON(OWNED_KEY, owned); saveJSON(EQUIPPED_KEY, equipped); }
+  function persistSettings(){ saveJSON(SETTINGS_KEY, settings); }
+
+  function getLeaderboard(){ return loadJSON(LEADERBOARD_KEY, []); }
+
+  function cloudSaveLeaderboard(list){
+    var player = ysdkPlayer;
+    if (!player && !(ysdk && ysdk.getPlayer)) return;
+    try {
+      var p = player ? Promise.resolve(player) : ysdk.getPlayer({ scopes: false });
+      p.then(function(pl){
+        try { pl.setData({ localLeaderboard: list }, true); } catch(e){}
+      }).catch(function(){});
+    } catch(e){}
+  }
+
+  function cloudLoadLeaderboard(){
+    var player = ysdkPlayer;
+    if (!player && !(ysdk && ysdk.getPlayer)) return;
+    try {
+      var p = player ? Promise.resolve(player) : ysdk.getPlayer({ scopes: false });
+      p.then(function(pl){
+        try {
+          pl.getData(["localLeaderboard"]).then(function(data){
+            var cloudList = (data && data.localLeaderboard) || null;
+            if (!cloudList || !cloudList.length) return;
+            var local = getLeaderboard();
+            var seen = {};
+            var merged = [];
+            local.concat(cloudList).forEach(function(entry){
+              if (!entry || seen[entry.id]) return;
+              seen[entry.id] = true;
+              merged.push(entry);
+            });
+            merged.sort(function(a, b){ return b.score - a.score; });
+            merged = merged.slice(0, MAX_LEADERBOARD_ENTRIES);
+            saveJSON(LEADERBOARD_KEY, merged);
+          }).catch(function(){});
+        } catch(e){}
+      }).catch(function(){});
+    } catch(e){}
+  }
+
+  function addScoreToLeaderboard(scoreValue){
+    var list = getLeaderboard();
+    var id = Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    list.push({ id: id, score: scoreValue, date: Date.now() });
+    list.sort(function(a, b){ return b.score - a.score; });
+    list = list.slice(0, MAX_LEADERBOARD_ENTRIES);
+    saveJSON(LEADERBOARD_KEY, list);
+    cloudSaveLeaderboard(list);
+    var rank = -1;
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) { rank = i; break; } }
+    return { list: list, id: id, rank: rank };
+  }
+
+
+  /* ---------------- Shop catalog ---------------- */
+  var BACKGROUNDS = [
+    { id: "night",   nameKey: "bg_night",   price: 0,   colors: ["#151533", "#06050d"] },
+    { id: "sunset",  nameKey: "bg_sunset",  price: 120, colors: ["#310e1b", "#c74a30"] },
+    { id: "ocean",   nameKey: "bg_ocean",   price: 120, colors: ["#052a3a", "#01121c"] },
+    { id: "nebula",  nameKey: "bg_nebula",  price: 200, colors: ["#2a0a4a", "#0a0620"] },
+    { id: "forest",  nameKey: "bg_forest",  price: 200, colors: ["#0a3a2a", "#031a12"] },
+    { id: "candy",   nameKey: "bg_candy",   price: 260, colors: ["#310e36", "#c770a7"] }
+  ];
+  var SKINS = [
+    { id: "classic", nameKey: "skin_classic", price: 0,   swatch: "#ffffff" },
+    { id: "sparkle", nameKey: "skin_sparkle", price: 150, swatch: "#00e5ff" },
+    { id: "rainbow", nameKey: "skin_rainbow", price: 300, swatch: "linear-gradient(90deg,#ff2e63,#ffd23f,#39ff14,#00e5ff)" }
+  ];
+  var UPGRADES = [
+    { id: "shield3", nameKey: "upgrade_shield3", price: 350, swatch: "#00e5ff" }
+  ];
+
+  function isOwned(cat, id){ return owned[cat].indexOf(id) !== -1; }
+  function getBg(){
+    var b = BACKGROUNDS.filter(function(x){ return x.id === equipped.background; })[0];
+    return b || BACKGROUNDS[0];
+  }
+  function hasUpgrade(id){ return owned.upgrades.indexOf(id) !== -1; }
+
+  /* ---------------- Sound (synthesized, no external files) ---------------- */
+  var actx = null;
+  var musicGain = null, musicStarted = false;
+  function audio(){
+    if (!actx) {
+      try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ return null; }
+    }
+    if (actx.state === "suspended" && !adActive) { try { actx.resume(); } catch(e){} }
+    return actx;
+  }
+  function tone(freq, dur, type, vol, delay){
+    if (adActive) return;
+    var ac = audio();
+    if (!ac) return;
+    var v = (vol || 0.2) * settings.sfx;
+    if (v <= 0.001) return;
+    var t0 = ac.currentTime + (delay || 0);
+    var osc = ac.createOscillator();
+    var gain = ac.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0, t0);
+    gain.gain.linearRampToValueAtTime(v, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    osc.connect(gain); gain.connect(ac.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  function sfxPass(comboLevel){
+    var base = 420 + Math.min(comboLevel, 10) * 30;
+    tone(base, 0.12, "triangle", 0.18);
+  }
+  function sfxCombo(){
+    tone(660, 0.09, "square", 0.14);
+    tone(880, 0.12, "square", 0.14, 0.06);
+  }
+  function sfxShieldGet(){
+    tone(500, 0.08, "sine", 0.16);
+    tone(760, 0.16, "sine", 0.16, 0.07);
+  }
+  function sfxShieldUse(){ tone(300, 0.18, "sawtooth", 0.16); }
+  function sfxFail(){
+    tone(220, 0.3, "sawtooth", 0.2);
+    tone(140, 0.35, "sawtooth", 0.16, 0.05);
+  }
+  function sfxCoin(){ tone(1000, 0.07, "square", 0.08); }
+  function sfxClick(){ tone(500, 0.05, "sine", 0.12); }
+  function sfxBuy(){
+    tone(600, 0.08, "triangle", 0.16);
+    tone(900, 0.14, "triangle", 0.16, 0.08);
+  }
+  function vibrate(pattern){
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch(e){}
+  }
+
+  function startMusic(){
+    if (musicStarted) return;
+    var ac = audio();
+    if (!ac) return;
+    musicStarted = true;
+    musicGain = ac.createGain();
+    musicGain.gain.value = settings.music * 0.14;
+    musicGain.connect(ac.destination);
+
+    var filter = ac.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 900;
+    filter.connect(musicGain);
+
+    var osc1 = ac.createOscillator(); osc1.type = "sine"; osc1.frequency.value = 110;
+    var osc2 = ac.createOscillator(); osc2.type = "sine"; osc2.frequency.value = 110 * 1.5;
+    var osc3 = ac.createOscillator(); osc3.type = "triangle"; osc3.frequency.value = 110 * 2;
+    osc1.connect(filter); osc2.connect(filter); osc3.connect(filter);
+    osc1.start(); osc2.start(); osc3.start();
+
+    var lfo = ac.createOscillator(); lfo.frequency.value = 0.06;
+    var lfoGain = ac.createGain(); lfoGain.gain.value = 350;
+    lfo.connect(lfoGain); lfoGain.connect(filter.frequency); lfo.start();
+  }
+  function updateMusicVolume(){
+    if (musicGain) musicGain.gain.value = settings.music * 0.14;
+  }
+
+  document.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  document.addEventListener("selectstart", function(e){ e.preventDefault(); });
+  document.addEventListener("dragstart", function(e){ e.preventDefault(); });
+
+  document.addEventListener("visibilitychange", function(){
+    if (!actx) return;
+    try {
+      if (document.hidden) { actx.suspend(); }
+      else if (!adActive) { actx.resume(); }
+    } catch(e){}
+  });
+  window.addEventListener("blur", function(){
+    if (actx) { try { actx.suspend(); } catch(e){} }
+  });
+  window.addEventListener("focus", function(){
+    if (actx && !document.hidden && !adActive) { try { actx.resume(); } catch(e){} }
+  });
+
+  /* ---------------- Canvas setup ---------------- */
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+  var W = 0, H = 0;
+
+  function resize(){
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * DPR;
+    canvas.height = H * DPR;
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  /* ---------------- Palette (functional gameplay colors) ---------------- */
+  var COLORS = ["#ff2e63", "#ffd23f", "#39ff14", "#00e5ff"];
+
+  /* ---------------- Game state ---------------- */
+  var STATE_MENU = 0, STATE_PLAY = 1, STATE_OVER = 2;
+  var state = STATE_MENU;
+
+  var ball, rings, particles, bgDots, orbs;
+  var score = 0;
+  var camY = 0;
+  var anchorY = 0;
+  var fallSpeed = 0;
+  var shakeTime = 0;
+  var combo = 0;
+  var shields = 0;
+  var flashTime = 0;
+  var flashColor = "#ffffff";
+  var coinsGainedThisRun = 0;
+
+  function maxShields(){ return hasUpgrade("shield3") ? 3 : 2; }
+
+  var RING_GAP = 210;
+
+  function makeRing(worldY, index){
+    var quadrants = 4 + (index > 8 ? 1 : 0) + (index > 18 ? 1 : 0);
+    quadrants = Math.min(quadrants, 6);
+    var colorsForRing = [];
+    for (var i = 0; i < quadrants; i++) colorsForRing.push(i % COLORS.length);
+    for (var i = colorsForRing.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = colorsForRing[i]; colorsForRing[i] = colorsForRing[j]; colorsForRing[j] = t;
+    }
+    var dir = Math.random() < 0.5 ? -1 : 1;
+    var speedBase = 0.45 + Math.min(index * 0.035, 1.3);
+    return {
+      worldY: worldY, radius: 92, rotation: Math.random() * 360,
+      rotSpeed: dir * speedBase, quadrants: quadrants, colors: colorsForRing, passed: false
+    };
+  }
+
+  function maybeSpawnOrb(ringWorldY, index){
+    if (index > 0 && index % 4 === 0 && Math.random() < 0.7) {
+      orbs.push({ worldY: ringWorldY - RING_GAP / 2, collected: false });
+    }
+  }
+
+  function resetGame(){
+    score = 0;
+    fallSpeed = 3.4;
+    shakeTime = 0;
+    combo = 0;
+    shields = 0;
+    flashTime = 0;
+    coinsGainedThisRun = 0;
+    anchorY = H * 0.32;
+    ball = { colorIndex: 0, worldY: 0, radius: 15 };
+    camY = 0;
+    rings = [];
+    orbs = [];
+    for (var i = 0; i < 10; i++) {
+      rings.push(makeRing(420 + i * RING_GAP, i));
+      maybeSpawnOrb(420 + i * RING_GAP, i);
+    }
+    particles = [];
+    bgDots = [];
+    for (var i = 0; i < 60; i++) {
+      bgDots.push({
+        x: Math.random() * W, y: Math.random() * H, r: Math.random() * 2 + 0.5,
+        c: COLORS[Math.floor(Math.random() * COLORS.length)], speed: Math.random() * 0.4 + 0.15
+      });
+    }
+    updateScoreLabel();
+    updateComboLabel();
+    updateShieldHUD();
+    updateCoinHud();
+  }
+
+  function updateScoreLabel(){ document.getElementById("scoreLabel").textContent = score; }
+  function updateComboLabel(){
+    var el = document.getElementById("comboLabel");
+    if (combo >= 2) { el.textContent = tf("comboPrefix", { n: combo }); el.classList.add("show"); }
+    else el.classList.remove("show");
+  }
+  function updateShieldHUD(){
+    var row = document.getElementById("shieldRow");
+    row.innerHTML = "";
+    for (var i = 0; i < shields; i++) {
+      var d = document.createElement("div");
+      d.className = "shieldIcon";
+      row.appendChild(d);
+    }
+  }
+  function updateCoinHud(){
+    document.getElementById("coinHudValue").textContent = coins;
+    document.getElementById("startCoins").textContent = coins;
+    document.getElementById("shopCoins").textContent = coins;
+  }
+
+  function spawnBurst(x, y, color, n){
+    for (var i = 0; i < n; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var spd = Math.random() * 3.4 + 1.2;
+      particles.push({
+        x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 1, color: color, size: Math.random() * 4 + 2
+      });
+    }
+  }
+
+  /* ---------------- Input ---------------- */
+  var colorBtns = Array.prototype.slice.call(document.querySelectorAll(".colorBtn"));
+  function setBallColor(i){
+    if (state !== STATE_PLAY) return;
+    ball.colorIndex = i;
+    highlightActiveBtn();
+  }
+  function highlightActiveBtn(){
+    colorBtns.forEach(function(b){
+      b.classList.toggle("active", parseInt(b.dataset.i, 10) === ball.colorIndex);
+    });
+  }
+  colorBtns.forEach(function(b){
+    b.addEventListener("pointerdown", function(e){
+      e.preventDefault();
+      setBallColor(parseInt(b.dataset.i, 10));
+    });
+  });
+  function cycleBallColor(dir){
+    if (state !== STATE_PLAY) return;
+    var next = (ball.colorIndex + dir + COLORS.length) % COLORS.length;
+    setBallColor(next);
+  }
+  window.addEventListener("keydown", function(e){
+    if (e.code >= "Digit1" && e.code <= "Digit4") { setBallColor(parseInt(e.code.slice(-1), 10) - 1); return; }
+    var c = e.code;
+    if (c === "ArrowRight" || c === "ArrowUp" || c === "KeyD" || c === "KeyW") { cycleBallColor(1); e.preventDefault(); return; }
+    if (c === "ArrowLeft" || c === "ArrowDown" || c === "KeyA" || c === "KeyS") { cycleBallColor(-1); e.preventDefault(); return; }
+  });
+
+  document.getElementById("playBtn").addEventListener("click", function(){ if (!adActive) startGame(); });
+  document.getElementById("retryBtn").addEventListener("click", function(){
+    if (adActive) return;
+    showInterstitial(startGame);
+  });
+
+  function startGame(){
+    audio();
+    startMusic();
+    resetGame();
+    document.getElementById("startScreen").classList.add("hidden");
+    document.getElementById("overScreen").classList.add("hidden");
+    document.getElementById("exitBtn").classList.remove("hidden");
+    highlightActiveBtn();
+    state = STATE_PLAY;
+    ysdkGameplayStart();
+  }
+
+  function gameOver(){
+    state = STATE_OVER;
+    ysdkGameplayStop();
+    document.getElementById("exitBtn").classList.add("hidden");
+    var best = getBest();
+    var isNewBest = score > best;
+    if (isNewBest) { best = score; setBest(best); }
+    saveBestScore(best);
+    var gained = coinsGainedThisRun;
+    coins += gained;
+    coinsGainedThisRun = 0;
+    setCoins(coins);
+    updateCoinHud();
+
+    var result = addScoreToLeaderboard(score);
+    lastEntryId = result.id;
+    var rankLine = document.getElementById("overRankLine");
+    rankLine.textContent = "";
+
+    if (ysdkLb && ysdkAuthorized) {
+      // Checks the real value on Yandex's server before deciding to overwrite it —
+      // local storage inside the sandboxed iframe isn't reliable enough to gate this.
+      submitGlobalScoreIfBest(score).then(function(entry){
+        if (entry !== null) {
+          rankLine.textContent = tf("globalBestRank", { score: entry.score, rank: entry.rank });
+        } else if (result.rank !== -1) {
+          rankLine.textContent = tf("localBestRank", { n: result.rank + 1 });
+        }
+      });
+    } else if (result.rank !== -1) {
+      rankLine.textContent = tf("localBestRank", { n: result.rank + 1 });
+    }
+
+    document.getElementById("finalScore").textContent = score;
+    document.getElementById("overCoinsGained").textContent = "+" + gained;
+    document.getElementById("overBest").textContent = tf("bestPrefix", { n: best });
+    document.getElementById("overScreen").classList.remove("hidden");
+  }
+
+  function exitToMenu(){
+    if (state !== STATE_PLAY) return;
+    state = STATE_MENU;
+    ysdkGameplayStop();
+    document.getElementById("exitBtn").classList.add("hidden");
+    var best = getBest();
+    if (score > best) { best = score; setBest(best); }
+    coins += coinsGainedThisRun;
+    coinsGainedThisRun = 0;
+    setCoins(coins);
+    updateCoinHud();
+    document.getElementById("startBest").textContent = tf("bestPrefix", { n: best });
+    document.getElementById("overScreen").classList.add("hidden");
+    document.getElementById("startScreen").classList.remove("hidden");
+    sfxClick();
+  }
+  document.getElementById("exitBtn").addEventListener("click", exitToMenu);
+
+  applyTranslations();
+  document.getElementById("startBest").textContent = tf("bestPrefix", { n: getBest() });
+  updateCoinHud();
+
+  /* ---------------- Leaderboard UI ---------------- */
+  var leaderboardScreen = document.getElementById("leaderboardScreen");
+  var leaderboardList = document.getElementById("leaderboardList");
+  var lbStatus = document.getElementById("lbStatus");
+  var lbAuthBtn = document.getElementById("lbAuthBtn");
+
+  function drawLeaderboardRows(list){
+    leaderboardList.innerHTML = "";
+    if (list.length === 0) {
+      var empty = document.createElement("div");
+      empty.className = "lbEmpty";
+      empty.textContent = t("lbEmpty");
+      leaderboardList.appendChild(empty);
+      return;
+    }
+    var medals = ["🥇", "🥈", "🥉"];
+    list.forEach(function(entry, idx){
+      var row = document.createElement("div");
+      var isMine = entry.isMe || entry.id === lastEntryId || !entry.name;
+      row.className = "lbRow" + (isMine ? " me" : "");
+
+      var rankNum = (typeof entry.rank === "number") ? entry.rank : (idx + 1);
+      var rank = document.createElement("div");
+      rank.className = "lbRank";
+      rank.textContent = rankNum <= 3 ? medals[rankNum - 1] : String(rankNum);
+      row.appendChild(rank);
+
+      var name = document.createElement("div");
+      name.className = "lbName";
+      name.textContent = entry.name || t("youLabel");
+      row.appendChild(name);
+
+      var scoreEl = document.createElement("div");
+      scoreEl.className = "lbScore";
+      scoreEl.textContent = entry.score;
+      row.appendChild(scoreEl);
+
+      leaderboardList.appendChild(row);
+    });
+  }
+
+  function renderLeaderboard(){
+    if (ysdkLb) {
+      lbStatus.textContent = t("lbLoading");
+      lbAuthBtn.classList.add("hidden");
+      fetchGlobalEntries().then(function(entries){
+        lbStatus.textContent = t("lbGlobal");
+        if (!ysdkAuthorized) {
+          lbAuthBtn.classList.remove("hidden");
+        }
+        drawLeaderboardRows(entries);
+      }).catch(function(){
+        lbStatus.textContent = t("lbGlobalUnavailable");
+        drawLeaderboardRows(getLeaderboard());
+      });
+    } else {
+      lbStatus.textContent = t("lbLocalOnly");
+      lbAuthBtn.classList.add("hidden");
+      drawLeaderboardRows(getLeaderboard());
+    }
+  }
+  lbAuthBtn.addEventListener("click", function(){ sfxClick(); requestYsdkAuth(); });
+
+  function openLeaderboard(){
+    sfxClick();
+    renderLeaderboard();
+    leaderboardScreen.classList.remove("hidden");
+  }
+  document.getElementById("leaderboardIconBtn").addEventListener("click", openLeaderboard);
+  document.getElementById("overLeaderboardBtn").addEventListener("click", openLeaderboard);
+  document.getElementById("leaderboardCloseBtn").addEventListener("click", function(){
+    sfxClick();
+    leaderboardScreen.classList.add("hidden");
+  });
+
+  /* ---------------- Shop UI ---------------- */
+  var shopScreen = document.getElementById("shopScreen");
+  var shopList = document.getElementById("shopList");
+  var currentTab = "backgrounds";
+
+  document.getElementById("shopIconBtn").addEventListener("click", function(){
+    sfxClick();
+    renderShop();
+    shopScreen.classList.remove("hidden");
+  });
+  document.getElementById("overShopBtn").addEventListener("click", function(){
+    sfxClick();
+    renderShop();
+    shopScreen.classList.remove("hidden");
+  });
+  document.getElementById("shopCloseBtn").addEventListener("click", function(){
+    sfxClick();
+    shopScreen.classList.add("hidden");
+  });
+  Array.prototype.slice.call(document.querySelectorAll(".tabBtn")).forEach(function(btn){
+    btn.addEventListener("click", function(){
+      sfxClick();
+      currentTab = btn.dataset.tab;
+      Array.prototype.slice.call(document.querySelectorAll(".tabBtn")).forEach(function(b){
+        b.classList.toggle("active", b === btn);
+      });
+      renderShop();
+    });
+  });
+
+  function renderShop(){
+    updateCoinHud();
+    shopList.innerHTML = "";
+    var list, cat;
+    if (currentTab === "backgrounds") { list = BACKGROUNDS; cat = "backgrounds"; }
+    else if (currentTab === "skins") { list = SKINS; cat = "skins"; }
+    else { list = UPGRADES; cat = "upgrades"; }
+
+    list.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "item";
+
+      var sw = document.createElement("div");
+      sw.className = "swatch";
+      if (cat === "backgrounds") {
+        sw.style.background = "linear-gradient(135deg," + item.colors[0] + "," + item.colors[1] + ")";
+      } else {
+        sw.style.background = item.swatch;
+      }
+      row.appendChild(sw);
+
+      var info = document.createElement("div");
+      info.className = "itemInfo";
+      var nameEl = document.createElement("div");
+      nameEl.className = "itemName";
+      nameEl.textContent = t(item.nameKey);
+      var priceEl = document.createElement("div");
+      priceEl.className = "itemPrice";
+      priceEl.textContent = item.price === 0 ? t("free") : (item.price + t("coinsSuffix"));
+      info.appendChild(nameEl); info.appendChild(priceEl);
+      row.appendChild(info);
+
+      var btn = document.createElement("button");
+      btn.className = "btn-small";
+
+      var owns = isOwned(cat, item.id) || (cat === "upgrades" && hasUpgrade(item.id));
+
+      if (cat === "upgrades") {
+        if (owns) { btn.textContent = t("bought"); btn.disabled = true; }
+        else {
+          btn.textContent = t("buy");
+          btn.disabled = coins < item.price;
+          btn.addEventListener("click", function(){ buyUpgrade(item); });
+        }
+      } else {
+        if (owns) {
+          var isEquipped = equipped[cat === "backgrounds" ? "background" : "skin"] === item.id;
+          btn.textContent = isEquipped ? t("selected") : t("select");
+          btn.disabled = isEquipped;
+          if (!isEquipped) btn.addEventListener("click", function(){ equipItem(cat, item.id); });
+        } else {
+          btn.textContent = t("buy");
+          btn.disabled = coins < item.price;
+          btn.addEventListener("click", function(){ buyItem(cat, item); });
+        }
+      }
+      row.appendChild(btn);
+      shopList.appendChild(row);
+    });
+  }
+
+  function buyItem(cat, item){
+    if (coins < item.price) return;
+    coins -= item.price;
+    setCoins(coins);
+    owned[cat].push(item.id);
+    equipped[cat === "backgrounds" ? "background" : "skin"] = item.id;
+    persistShop();
+    sfxBuy();
+    renderShop();
+  }
+  function buyUpgrade(item){
+    if (coins < item.price) return;
+    coins -= item.price;
+    setCoins(coins);
+    owned.upgrades.push(item.id);
+    persistShop();
+    sfxBuy();
+    renderShop();
+  }
+  function equipItem(cat, id){
+    equipped[cat === "backgrounds" ? "background" : "skin"] = id;
+    persistShop();
+    sfxClick();
+    renderShop();
+  }
+
+  /* ---------------- Settings UI ---------------- */
+  var settingsScreen = document.getElementById("settingsScreen");
+  var musicSlider = document.getElementById("musicSlider");
+  var sfxSlider = document.getElementById("sfxSlider");
+  musicSlider.value = Math.round(settings.music * 100);
+  sfxSlider.value = Math.round(settings.sfx * 100);
+
+  document.getElementById("settingsIconBtn").addEventListener("click", function(){
+    sfxClick();
+    settingsScreen.classList.remove("hidden");
+  });
+  document.getElementById("overSettingsBtn").addEventListener("click", function(){
+    sfxClick();
+    settingsScreen.classList.remove("hidden");
+  });
+  document.getElementById("overMenuBtn").addEventListener("click", function(){
+    if (adActive) return;
+    sfxClick();
+    showInterstitial(function(){
+      document.getElementById("overScreen").classList.add("hidden");
+      document.getElementById("startScreen").classList.remove("hidden");
+    });
+  });
+  document.getElementById("settingsCloseBtn").addEventListener("click", function(){
+    settingsScreen.classList.add("hidden");
+    sfxClick();
+  });
+  musicSlider.addEventListener("input", function(){
+    settings.music = musicSlider.value / 100;
+    updateMusicVolume();
+    persistSettings();
+  });
+  sfxSlider.addEventListener("input", function(){
+    settings.sfx = sfxSlider.value / 100;
+    persistSettings();
+  });
+  sfxSlider.addEventListener("change", function(){ sfxClick(); });
+
+  /* ---------------- Update / draw ---------------- */
+  function ringColorAtTop(ring){
+    var segSize = 360 / ring.quadrants;
+    var localAngle = ((270 - ring.rotation) % 360 + 360) % 360;
+    var idx = Math.floor(localAngle / segSize) % ring.quadrants;
+    return ring.colors[idx];
+  }
+
+  function drawRing(ring, screenY){
+    var segSize = (Math.PI * 2) / ring.quadrants;
+    var rot = ring.rotation * Math.PI / 180;
+    var outerR = ring.radius, innerR = ring.radius - 22;
+    for (var i = 0; i < ring.quadrants; i++) {
+      var a0 = rot + i * segSize;
+      var a1 = a0 + segSize * 0.92;
+      ctx.beginPath();
+      ctx.arc(W/2, screenY, outerR, a0, a1, false);
+      ctx.arc(W/2, screenY, innerR, a1, a0, true);
+      ctx.closePath();
+      ctx.fillStyle = COLORS[ring.colors[i]];
+      ctx.shadowColor = COLORS[ring.colors[i]];
+      ctx.shadowBlur = 10;
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function frame(){
+    if (adActive) { requestAnimationFrame(frame); return; } // пауза игры на время рекламы
+    ctx.clearRect(0, 0, W, H);
+
+    var bg = getBg();
+    var grad = ctx.createRadialGradient(W/2, H*0.3, 10, W/2, H*0.3, Math.max(W,H)*0.8);
+    grad.addColorStop(0, bg.colors[0]);
+    grad.addColorStop(1, bg.colors[1]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    bgDots.forEach(function(d){
+      d.y += d.speed;
+      if (d.y > H) d.y = 0;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI*2);
+      ctx.fillStyle = d.c;
+      ctx.globalAlpha = 0.35;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
+    var shakeX = 0, shakeY = 0;
+    if (shakeTime > 0) {
+      shakeTime -= 1;
+      shakeX = (Math.random() - 0.5) * 10;
+      shakeY = (Math.random() - 0.5) * 10;
+    }
+    ctx.save();
+    ctx.translate(shakeX, shakeY);
+
+    if (state === STATE_PLAY) {
+      fallSpeed = Math.min(3.4 + score * 0.045, 9.5);
+      ball.worldY += fallSpeed;
+      camY = ball.worldY - anchorY;
+
+      rings.forEach(function(ring){ ring.rotation += ring.rotSpeed; });
+
+      orbs.forEach(function(orb){
+        if (orb.collected) return;
+        if (Math.abs(ball.worldY - orb.worldY) < ball.radius + 14) {
+          orb.collected = true;
+          shields = Math.min(shields + 1, maxShields());
+          updateShieldHUD();
+          spawnBurst(W/2, anchorY, "#00e5ff", 12);
+          sfxShieldGet();
+        }
+      });
+      orbs = orbs.filter(function(o){ return o.worldY - camY > -200; });
+
+      for (var i = 0; i < rings.length; i++) {
+        var ring = rings[i];
+        if (ring.passed) continue;
+        if (ball.worldY + ball.radius >= ring.worldY - 4 && ball.worldY - ball.radius <= ring.worldY + 4) {
+          var topColor = ringColorAtTop(ring);
+          if (topColor === ball.colorIndex) {
+            ring.passed = true;
+            combo++;
+            var bonus = combo % 5 === 0 ? 2 : 1;
+            score += bonus;
+            var coinGain = bonus * 2;
+            coinsGainedThisRun += coinGain;
+            updateScoreLabel();
+            updateComboLabel();
+            spawnBurst(W/2, anchorY, COLORS[ball.colorIndex], 14);
+            sfxPass(combo);
+            sfxCoin();
+            if (combo % 5 === 0) { sfxCombo(); flashTime = 8; flashColor = "#ffd23f"; }
+            vibrate(15);
+          } else if (shields > 0) {
+            ring.passed = true;
+            shields--;
+            updateShieldHUD();
+            combo = 0;
+            updateComboLabel();
+            shakeTime = 8;
+            flashTime = 10;
+            flashColor = "#00e5ff";
+            spawnBurst(W/2, anchorY, "#00e5ff", 20);
+            sfxShieldUse();
+            vibrate([20, 30, 20]);
+          } else {
+            ring.passed = true;
+            shakeTime = 14;
+            spawnBurst(W/2, anchorY, "#ffffff", 26);
+            sfxFail();
+            vibrate([40, 40, 60]);
+            gameOver();
+          }
+        }
+      }
+
+      var maxWorldY = 0;
+      rings.forEach(function(r){ if (r.worldY > maxWorldY) maxWorldY = r.worldY; });
+      rings = rings.filter(function(r){ return r.worldY - camY > -200; });
+      while (rings.length < 10) {
+        maxWorldY += RING_GAP;
+        var newIndex = score + rings.length;
+        rings.push(makeRing(maxWorldY, newIndex));
+        maybeSpawnOrb(maxWorldY, newIndex);
+      }
+    }
+
+    rings.forEach(function(ring){
+      var screenY = ring.worldY - camY;
+      if (screenY < -140 || screenY > H + 140) return;
+      drawRing(ring, screenY);
+    });
+
+    if (orbs) {
+      orbs.forEach(function(orb){
+        if (orb.collected) return;
+        var screenY = orb.worldY - camY;
+        if (screenY < -40 || screenY > H + 40) return;
+        var pulse = 5 + Math.sin(Date.now() / 180) * 2;
+        ctx.beginPath();
+        ctx.arc(W/2, screenY, 10 + pulse * 0.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#00e5ff";
+        ctx.shadowColor = "#00e5ff";
+        ctx.shadowBlur = 16;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "rgba(255,255,255,.85)";
+        ctx.stroke();
+      });
+    }
+
+    if (state !== STATE_MENU) {
+      if (equipped.skin === "sparkle" && Math.random() < 0.55) {
+        particles.push({
+          x: W/2 + (Math.random()-0.5)*10, y: anchorY + (Math.random()-0.5)*10,
+          vx: (Math.random()-0.5)*0.6, vy: -0.4 - Math.random()*0.6,
+          life: 0.6, color: "#ffffff", size: Math.random()*2 + 1
+        });
+      }
+      var strokeColor = "rgba(255,255,255,.8)";
+      if (equipped.skin === "rainbow") {
+        var hue = (Date.now() / 8) % 360;
+        strokeColor = "hsl(" + hue + ",100%,65%)";
+      }
+      ctx.beginPath();
+      ctx.arc(W/2, anchorY, ball.radius, 0, Math.PI*2);
+      ctx.fillStyle = COLORS[ball.colorIndex];
+      ctx.shadowColor = COLORS[ball.colorIndex];
+      ctx.shadowBlur = 22;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = equipped.skin === "rainbow" ? 3 : 2;
+      ctx.strokeStyle = strokeColor;
+      ctx.stroke();
+    }
+
+    particles.forEach(function(p){
+      p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life -= 0.02;
+    });
+    particles = particles.filter(function(p){ return p.life > 0; });
+    particles.forEach(function(p){
+      ctx.globalAlpha = Math.max(p.life, 0);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+
+    if (flashTime > 0) {
+      flashTime -= 1;
+      ctx.fillStyle = flashColor;
+      ctx.globalAlpha = (flashTime / 10) * 0.25;
+      ctx.fillRect(-40, -40, W + 80, H + 80);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+    requestAnimationFrame(frame);
+  }
+
+  bgDots = [];
+  for (var i = 0; i < 60; i++) {
+    bgDots.push({
+      x: Math.random() * window.innerWidth, y: Math.random() * window.innerHeight,
+      r: Math.random() * 2 + 0.5, c: COLORS[Math.floor(Math.random() * COLORS.length)],
+      speed: Math.random() * 0.4 + 0.15
+    });
+  }
+  ball = { colorIndex: 0, worldY: 0, radius: 15 };
+  rings = [];
+  particles = [];
+  orbs = [];
+
+  requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
